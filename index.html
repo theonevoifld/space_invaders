@@ -2,324 +2,494 @@
 <html>
 <head>
 <meta charset="UTF-8">
-<title>Space Invaders Deluxe</title>
+<title>Infinite Space Defense</title>
+
 <style>
-body{margin:0;background:black;overflow:hidden}
-canvas{display:block;margin:auto;background:black}
+body{
+    margin:0;
+    overflow:hidden;
+    background:black;
+    font-family:Arial,sans-serif;
+}
+
+canvas{
+    display:block;
+    background:black;
+}
 </style>
 </head>
 <body>
-<canvas id="game" width="900" height="650"></canvas>
+
+<canvas id="game"></canvas>
 
 <script>
-const canvas=document.getElementById("game");
-const ctx=canvas.getContext("2d");
 
-let score=0;
-let level=1;
-let lives=3;
-let gameOver=false;
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
 
-let tutorial=true;
-const tutorialStart=Date.now();
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
 
-const player={
-  x:425,
-  y:580,
-  w:50,
-  h:20,
-  speed:3
+let score = 0;
+let level = 1;
+let health = 100;
+let gameOver = false;
+
+let tutorial = true;
+let tutorialStart = Date.now();
+
+let bullets = [];
+let enemyBullets = [];
+let enemies = [];
+
+let cameraY = 0;
+let waveCleared = false;
+
+const keys = {};
+
+const player = {
+    x: canvas.width / 2,
+    y: 1500,
+    w: 40,
+    h: 40,
+    speed: 4
 };
 
-const keys={};
-let bullets=[];
-let enemyBullets=[];
-let enemies=[];
-let enemyDirection=1;
-let enemySpeed=0.5;
+document.addEventListener("keydown", e => {
+
+    keys[e.key.toLowerCase()] = true;
+
+    if(tutorial && e.code === "Space"){
+        tutorial = false;
+        return;
+    }
+
+    if(!tutorial &&
+       !gameOver &&
+       e.code === "Space"){
+
+        bullets.push({
+            x: player.x + player.w/2 - 3,
+            y: player.y,
+            w: 6,
+            h: 16
+        });
+    }
+});
+
+document.addEventListener("keyup", e => {
+    keys[e.key.toLowerCase()] = false;
+});
 
 function createWave(){
-  enemies=[];
-  let rows=Math.min(level+2,8);
 
-  for(let r=0;r<rows;r++){
-    for(let c=0;c<10;c++){
-      enemies.push({
-        x:80+c*70,
-        y:50+r*55,
-        w:40,
-        h:30,
-        alive:true
-      });
+    enemies = [];
+
+    const rows = Math.min(
+        3 + Math.floor(level/2),
+        12
+    );
+
+    for(let row=0; row<rows; row++){
+
+        for(let col=0; col<8; col++){
+
+            enemies.push({
+
+                x:150 + col * 90,
+
+                y:200 + row * 70,
+
+                w:40,
+                h:40,
+
+                alive:true
+            });
+        }
     }
-  }
-
-  enemySpeed=0.5+(level*0.15);
 }
 
 createWave();
 
-document.addEventListener("keydown",e=>{
-  keys[e.key.toLowerCase()]=true;
+function collide(a,b){
 
-  if(tutorial && e.code==="Space"){
-    tutorial=false;
-    return;
-  }
+    return (
 
-  if(!tutorial && !gameOver && e.code==="Space"){
-    bullets.push({
-      x:player.x+player.w/2-2,
-      y:player.y,
-      w:4,
-      h:12
-    });
-  }
-});
+        a.x < b.x + b.w &&
+        a.x + a.w > b.x &&
+        a.y < b.y + b.h &&
+        a.y + a.h > b.y
 
-document.addEventListener("keyup",e=>{
-  keys[e.key.toLowerCase()]=false;
-});
-
-function hit(a,b){
-  return (
-    a.x < b.x+b.w &&
-    a.x+a.w > b.x &&
-    a.y < b.y+b.h &&
-    a.y+a.h > b.y
-  );
+    );
 }
 
 function update(){
 
-  if(gameOver) return;
+    if(gameOver) return;
 
-  if(tutorial){
-    if((Date.now()-tutorialStart)/1000>=20){
-      tutorial=false;
-    }
-    return;
-  }
+    if(tutorial){
 
-  if(keys["a"]) player.x-=player.speed;
-  if(keys["d"]) player.x+=player.speed;
+        if(
+            (Date.now()-tutorialStart)/1000
+            >= 20
+        ){
+            tutorial = false;
+        }
 
-  player.x=Math.max(
-    0,
-    Math.min(canvas.width-player.w,player.x)
-  );
-
-  bullets.forEach(b=>b.y-=10);
-
-  enemyBullets.forEach(b=>{
-    b.y+=1+level*0.06;
-  });
-
-  let edge=false;
-
-  enemies.forEach(enemy=>{
-
-    if(!enemy.alive) return;
-
-    enemy.x+=enemyDirection*enemySpeed;
-
-    if(enemy.x<=0 ||
-       enemy.x+enemy.w>=canvas.width){
-      edge=true;
+        return;
     }
 
-    if(Math.random()<0.0004*level){
-      enemyBullets.push({
-        x:enemy.x+enemy.w/2,
-        y:enemy.y+enemy.h,
-        w:4,
-        h:10
-      });
-    }
-  });
+    if(keys["a"]) player.x -= player.speed;
+    if(keys["d"]) player.x += player.speed;
 
-  if(edge){
-    enemyDirection*=-1;
+    if(keys["w"]) player.y += player.speed;
+    if(keys["s"]) player.y -= player.speed;
 
-    enemies.forEach(enemy=>{
-      enemy.y+=20;
+    player.x = Math.max(
+        0,
+        Math.min(
+            canvas.width-player.w,
+            player.x
+        )
+    );
 
-      if(enemy.y+enemy.h>=player.y){
-        gameOver=true;
-      }
+    cameraY =
+        player.y -
+        canvas.height * 0.75;
+
+    bullets.forEach(b=>{
+        b.y += 12;
     });
-  }
 
-  bullets.forEach(b=>{
+    enemyBullets.forEach(b=>{
+        b.y += 0.8;
+    });
 
     enemies.forEach(enemy=>{
 
-      if(enemy.alive && hit(b,enemy)){
-        enemy.alive=false;
-        b.y=-100;
-        score+=10;
-      }
+        if(!enemy.alive) return;
+
+        enemy.y +=
+            0.03 +
+            level * 0.005;
+
+        if(
+            Math.random()
+            <
+            0.00008 + level * 0.00001
+        ){
+
+            enemyBullets.push({
+
+                x:enemy.x + enemy.w/2,
+
+                y:enemy.y + enemy.h,
+
+                w:5,
+                h:10
+
+            });
+
+        }
 
     });
 
-  });
+    bullets.forEach(bullet=>{
 
-  enemyBullets.forEach(b=>{
+        enemies.forEach(enemy=>{
 
-    if(hit(b,player)){
-      b.y=9999;
-      lives--;
+            if(
+                enemy.alive &&
+                collide(bullet,enemy)
+            ){
 
-      if(lives<=0){
-        gameOver=true;
-      }
+                enemy.alive = false;
+
+                bullet.y = 999999;
+
+                score += 10;
+
+            }
+
+        });
+
+    });
+
+    enemyBullets.forEach(bullet=>{
+
+        if(collide(bullet,player)){
+
+            bullet.y = 999999;
+
+            health -= 10;
+
+            if(health <= 0){
+
+                gameOver = true;
+
+            }
+
+        }
+
+    });
+
+    bullets =
+        bullets.filter(
+            b =>
+            b.y <
+            player.y + 2000
+        );
+
+    enemyBullets =
+        enemyBullets.filter(
+            b =>
+            b.y <
+            player.y + 3000
+        );
+
+    if(
+        enemies.every(
+            e => !e.alive
+        )
+    ){
+
+        level++;
+
+        health =
+            Math.min(
+                100,
+                health + 20
+            );
+
+        createWave();
+
     }
+}
 
-  });
+function drawEnemy(enemy){
 
-  bullets=bullets.filter(b=>b.y>-20);
-  enemyBullets=enemyBullets.filter(
-    b=>b.y<canvas.height+20
-  );
+    const screenY =
+        canvas.height -
+        (enemy.y - cameraY);
 
-  if(enemies.every(e=>!e.alive)){
-    level++;
-    createWave();
-  }
+    ctx.fillStyle="red";
+
+    ctx.fillRect(
+        enemy.x,
+        screenY,
+        enemy.w,
+        enemy.h
+    );
+}
+
+function drawBullet(b){
+
+    const screenY =
+        canvas.height -
+        (b.y - cameraY);
+
+    ctx.fillRect(
+        b.x,
+        screenY,
+        b.w,
+        b.h
+    );
 }
 
 function draw(){
 
-  ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle="black";
 
-  ctx.fillStyle="#00ff00";
-  ctx.fillRect(
-    player.x,
-    player.y,
-    player.w,
-    player.h
-  );
-
-  ctx.fillStyle="yellow";
-  bullets.forEach(b=>{
-    ctx.fillRect(b.x,b.y,b.w,b.h);
-  });
-
-  ctx.fillStyle="#ff4444";
-  enemyBullets.forEach(b=>{
-    ctx.fillRect(b.x,b.y,b.w,b.h);
-  });
-
-  ctx.fillStyle="red";
-  enemies.forEach(enemy=>{
-    if(enemy.alive){
-      ctx.fillRect(
-        enemy.x,
-        enemy.y,
-        enemy.w,
-        enemy.h
-      );
-    }
-  });
-
-  ctx.fillStyle="white";
-  ctx.font="24px Arial";
-  ctx.fillText("Score: "+score,20,30);
-  ctx.fillText("Level: "+level,20,60);
-  ctx.fillText("Lives: "+lives,20,90);
-
-  if(tutorial){
-
-    ctx.fillStyle="rgba(0,0,0,.92)";
     ctx.fillRect(
-      0,0,
-      canvas.width,
-      canvas.height
+        0,0,
+        canvas.width,
+        canvas.height
     );
 
-    ctx.textAlign="center";
+    enemies.forEach(enemy=>{
+
+        if(enemy.alive){
+
+            drawEnemy(enemy);
+
+        }
+
+    });
+
+    ctx.fillStyle="yellow";
+
+    bullets.forEach(drawBullet);
+
+    ctx.fillStyle="#ff6666";
+
+    enemyBullets.forEach(drawBullet);
+
+    const playerScreenY =
+        canvas.height -
+        (player.y - cameraY);
+
+    ctx.fillStyle="#00ff00";
+
+    ctx.fillRect(
+
+        player.x,
+
+        playerScreenY,
+
+        player.w,
+
+        player.h
+
+    );
+
     ctx.fillStyle="white";
-
-    ctx.font="60px Arial";
-    ctx.fillText(
-      "SPACE INVADERS",
-      canvas.width/2,
-      140
-    );
-
-    ctx.font="30px Arial";
+    ctx.font="24px Arial";
 
     ctx.fillText(
-      "A = MOVE LEFT",
-      canvas.width/2,
-      260
+        "Score: " + score,
+        20,
+        30
     );
 
     ctx.fillText(
-      "D = MOVE RIGHT",
-      canvas.width/2,
-      320
+        "Level: " + level,
+        20,
+        60
     );
 
     ctx.fillText(
-      "SPACE = SHOOT",
-      canvas.width/2,
-      380
+        "Health: " + health,
+        20,
+        90
     );
 
-    ctx.fillText(
-      "PRESS SPACE TO SKIP",
-      canvas.width/2,
-      500
-    );
+    if(tutorial){
 
-    let remaining=Math.max(
-      0,
-      20-Math.floor(
-        (Date.now()-tutorialStart)/1000
-      )
-    );
+        ctx.fillStyle=
+            "rgba(0,0,0,0.9)";
 
-    ctx.fillText(
-      "STARTING IN "+
-      remaining+
-      " SECONDS",
-      canvas.width/2,
-      560
-    );
+        ctx.fillRect(
+            0,0,
+            canvas.width,
+            canvas.height
+        );
 
-    ctx.textAlign="left";
-  }
+        ctx.fillStyle="white";
 
-  if(gameOver){
+        ctx.textAlign="center";
 
-    ctx.textAlign="center";
+        ctx.font="60px Arial";
 
-    ctx.font="60px Arial";
-    ctx.fillText(
-      "GAME OVER",
-      canvas.width/2,
-      300
-    );
+        ctx.fillText(
+            "INFINITE SPACE DEFENSE",
+            canvas.width/2,
+            120
+        );
 
-    ctx.font="32px Arial";
-    ctx.fillText(
-      "FINAL SCORE: "+score,
-      canvas.width/2,
-      360
-    );
+        ctx.font="28px Arial";
 
-    ctx.textAlign="left";
-  }
+        ctx.fillText(
+            "A / D = MOVE LEFT RIGHT",
+            canvas.width/2,
+            250
+        );
+
+        ctx.fillText(
+            "W / S = MOVE FORWARD BACKWARD",
+            canvas.width/2,
+            300
+        );
+
+        ctx.fillText(
+            "SPACE = SHOOT",
+            canvas.width/2,
+            350
+        );
+
+        ctx.fillText(
+            "RETREAT FOREVER IF NEEDED",
+            canvas.width/2,
+            400
+        );
+
+        ctx.fillStyle="#00ff00";
+
+        ctx.fillText(
+            "PRESS SPACE TO SKIP",
+            canvas.width/2,
+            520
+        );
+
+        const remaining =
+            Math.max(
+                0,
+                20 -
+                Math.floor(
+                    (Date.now()-tutorialStart)
+                    /1000
+                )
+            );
+
+        ctx.fillStyle="white";
+
+        ctx.fillText(
+            "STARTING IN "
+            + remaining +
+            " SECONDS",
+            canvas.width/2,
+            580
+        );
+
+        ctx.textAlign="left";
+    }
+
+    if(gameOver){
+
+        ctx.fillStyle=
+            "rgba(0,0,0,0.8)";
+
+        ctx.fillRect(
+            0,
+            0,
+            canvas.width,
+            canvas.height
+        );
+
+        ctx.fillStyle="white";
+
+        ctx.textAlign="center";
+
+        ctx.font="70px Arial";
+
+        ctx.fillText(
+            "GAME OVER",
+            canvas.width/2,
+            canvas.height/2
+        );
+
+        ctx.font="30px Arial";
+
+        ctx.fillText(
+            "FINAL SCORE: " + score,
+            canvas.width/2,
+            canvas.height/2 + 60
+        );
+    }
+
 }
 
 function loop(){
-  update();
-  draw();
-  requestAnimationFrame(loop);
+
+    update();
+
+    draw();
+
+    requestAnimationFrame(loop);
 }
 
 loop();
+
 </script>
+
 </body>
 </html>
